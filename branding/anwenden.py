@@ -42,7 +42,10 @@ FARBEN = {
 
 VARIANTEN = ("kunde", "service", "fernzugriff", "techniker", "fotobox")
 
-ICO_GROESSEN = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+ICO_GROESSEN = [(n, n) for n in (16, 20, 24, 32, 48, 64, 128, 256)]
+# Für Taskleiste und Infobereich eigens gezeichnet (quelle/icon-<n>.png): dickerer Rahmen auf
+# ganzen Pixeln. Heruntergerechnet verschwimmt der Monitor und gleicht wieder RAWCaptureBooth.
+KLEINE_GROESSEN = (16, 20, 24, 32)
 
 
 def lesen(pfad: Path) -> str:
@@ -83,17 +86,32 @@ def euro_plakette(icon: Image.Image) -> Image.Image:
     return icon
 
 
+def kleines_symbol(groesse: int, plakette: bool) -> Image.Image:
+    icon = Image.open(QUELLE / f"icon-{groesse}.png").convert("RGBA")
+    if plakette:
+        # Vergrößert zeichnen, damit die Plakette geglättet wird; BOX lässt den Rest pixelgenau
+        gross = icon.resize((groesse * 16, groesse * 16), Image.NEAREST)
+        icon = euro_plakette(gross).resize((groesse, groesse), Image.BOX)
+    return icon
+
+
 def symbole(variante: dict) -> None:
     icon = Image.open(QUELLE / "icon.png").convert("RGBA")
-    if variante.get("rcb-banner") == "paid":
+    plakette = variante.get("rcb-banner") == "paid"
+    if plakette:
         icon = euro_plakette(icon)
+    # Alle Größen fertig übergeben: fehlt eine, rechnet Pillow sie aus dem letzten Bild herunter
+    stufen = [
+        kleines_symbol(n, plakette) if n in KLEINE_GROESSEN else icon.resize((n, n), Image.LANCZOS)
+        for n, _ in ICO_GROESSEN
+    ]
     for ziel in (
         WURZEL / "res" / "icon.ico",
         WURZEL / "res" / "tray-icon.ico",
         WURZEL / "flutter" / "windows" / "runner" / "resources" / "app_icon.ico",
         WURZEL / "flutter" / "assets" / "icon.ico",
     ):
-        icon.save(ziel, sizes=ICO_GROESSEN)
+        icon.save(ziel, sizes=ICO_GROESSEN, append_images=stufen)
     icon.resize((256, 256), Image.LANCZOS).save(WURZEL / "flutter" / "assets" / "icon.png")
     icon.resize((256, 256), Image.LANCZOS).save(WURZEL / "res" / "icon.png")
 
